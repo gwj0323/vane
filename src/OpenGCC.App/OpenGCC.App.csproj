@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RootNamespace>OpenGCC.App</RootNamespace>
+    <!-- 对外产品名 Vane（风翎）；命名空间与项目名保留 OpenGCC 作为技术名 -->
+    <AssemblyName>Vane</AssemblyName>
+    <AssemblyTitle>Vane 风翎</AssemblyTitle>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- exe 文件图标（资源管理器 / 任务栏固定）；由 tools/make_icon.ps1 生成 -->
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+  </PropertyGroup>
+
+  <!-- 运行时窗口图标与界面内 Logo 需要随程序输出 -->
+  <ItemGroup>
+    <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\AppIcon.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenGCC.Bus\OpenGCC.Bus.csproj" />
+    <ProjectReference Include="..\OpenGCC.Modules.Hardware\OpenGCC.Modules.Hardware.csproj" />
+    <ProjectReference Include="..\OpenGCC.Modules.Rgb\OpenGCC.Modules.Rgb.csproj" />
+    <ProjectReference Include="..\OpenGCC.Modules.System\OpenGCC.Modules.System.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250205002" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
+  </ItemGroup>
+</Project>

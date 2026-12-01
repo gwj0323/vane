@@ -1,0 +1,18 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/src/">
+    <Project Path="src/OpenGCC.App/OpenGCC.App.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="src/OpenGCC.Bus/OpenGCC.Bus.csproj" />
+    <Project Path="src/OpenGCC.Modules.Hardware/OpenGCC.Modules.Hardware.csproj" />
+    <Project Path="src/OpenGCC.Modules.Rgb/OpenGCC.Modules.Rgb.csproj" />
+    <Project Path="src/OpenGCC.Modules.System/OpenGCC.Modules.System.csproj" />
+    <Project Path="src/OpenGCC.Service/OpenGCC.Service.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OpenGCC.Tests/OpenGCC.Tests.csproj" />
+  </Folder>
+</Solution>

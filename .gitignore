@@ -1,0 +1,16 @@
+# 构建输出
+bin/
+obj/
+publish/
+TestResults/
+*.binlog
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# 图标生成脚本的临时输出
+tools/icon_out/

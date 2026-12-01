@@ -1,0 +1,124 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="OpenGCC.App.Views.FanControlPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:OpenGCC.App.Controls"
+    NavigationCacheMode="Required"
+    SizeChanged="Page_SizeChanged">
+
+    <Page.Resources>
+        <Style x:Key="LegendTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Opacity" Value="0.55" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="ReadingKeyStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Opacity" Value="0.55" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="ReadingValueStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Page.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
+        <StackPanel Spacing="14" Padding="0,0,0,20">
+
+            <!-- 标题 + 模式选择 -->
+            <Grid x:Name="HeaderGrid" ColumnSpacing="16" RowSpacing="10" Margin="0,6,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Spacing="2">
+                    <TextBlock Text="风扇" Style="{StaticResource PageTitleStyle}" />
+                    <TextBlock x:Name="ModeDesc" Text="由 BIOS 控制" Style="{StaticResource MutedTextStyle}" />
+                </StackPanel>
+                <controls:SegmentedControl x:Name="ModeSelector" Grid.Column="1" VerticalAlignment="Center" />
+            </Grid>
+
+            <InfoBar x:Name="FanInfoBar" Visibility="{x:Bind FanInfoBar.IsOpen, Mode=OneWay}" IsOpen="False" IsClosable="True" Severity="Informational" />
+
+            <!-- 读数行 -->
+            <Border Style="{StaticResource GccCardStyle}" Padding="16,10">
+                <StackPanel Orientation="Horizontal" Spacing="28">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="最高温度" Style="{StaticResource ReadingKeyStyle}" />
+                        <TextBlock x:Name="MaxTempValue" Text="--" Style="{StaticResource ReadingValueStyle}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="曲线目标" Style="{StaticResource ReadingKeyStyle}" />
+                        <TextBlock x:Name="CurveTargetValue" Text="--" Style="{StaticResource ReadingValueStyle}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock x:Name="FanRpmLabel" Text="风扇" Style="{StaticResource ReadingKeyStyle}" />
+                        <TextBlock x:Name="FanRpmValue" Text="--" Style="{StaticResource ReadingValueStyle}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 温控曲线 -->
+            <Border Style="{StaticResource GccCardStyle}">
+                <StackPanel Spacing="10">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <TextBlock Text="温控曲线" Style="{StaticResource SectionLabelStyle}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="CurveSummaryText" Style="{StaticResource MutedTextStyle}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <controls:SegmentedControl x:Name="CurvePresetSelector" Grid.Column="1" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Border Background="#0C808080" CornerRadius="6" Padding="10,12,14,6" Height="290">
+                        <Canvas x:Name="CurveCanvas" Background="Transparent"
+                                SizeChanged="CurveCanvas_SizeChanged"
+                                PointerMoved="CurveCanvas_PointerMoved"
+                                PointerReleased="CurveCanvas_PointerReleased"
+                                PointerCaptureLost="CurveCanvas_PointerCaptureLost" />
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" Spacing="18">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="9" Height="9" Fill="{StaticResource BrandAccentBrush}" />
+                            <TextBlock Text="控制点，可拖动" Style="{StaticResource LegendTextStyle}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Line X1="0" Y1="5" X2="14" Y2="5" Stroke="#FF10B981" StrokeThickness="1.5" StrokeDashArray="3,2" VerticalAlignment="Center" />
+                            <TextBlock Text="当前温度" Style="{StaticResource LegendTextStyle}" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 单个风扇 -->
+            <StackPanel Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="风扇通道" Style="{StaticResource SectionLabelStyle}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="ChannelCountText" Style="{StaticResource MutedTextStyle}" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <Border x:Name="EmptyHint" Style="{StaticResource GccCardStyle}">
+                    <TextBlock TextWrapping="Wrap" FontSize="13" Opacity="0.7"
+                               Text="没有找到可以调速的风扇。需要以管理员身份运行，并安装 PawnIO 驱动。技嘉 EasyTune 服务运行时也会占用风扇，可以在「电源与服务」里停掉。" />
+                </Border>
+
+                <ItemsRepeater x:Name="ChannelRepeater">
+                    <ItemsRepeater.Layout>
+                        <UniformGridLayout MinItemWidth="340" MinColumnSpacing="12" MinRowSpacing="12" ItemsStretch="Fill" />
+                    </ItemsRepeater.Layout>
+                </ItemsRepeater>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

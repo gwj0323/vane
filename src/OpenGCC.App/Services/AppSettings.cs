@@ -1,0 +1,101 @@
+using System.Text.Json;
+
+namespace OpenGCC.App.Services;
+
+/// <summary>
+/// 用户偏好设置，持久化到 %LocalAppData%\Vane\settings.json（旧版 OpenGCC 目录会自动迁移）。
+/// 非打包应用无法使用 ApplicationData.Current，因此自行读写 JSON。
+/// </summary>
+public sealed class AppSettings
+{
+    public const string ThemeSystem = "System";
+    public const string ThemeLight = "Light";
+    public const string ThemeDark = "Dark";
+
+    public const string BackdropMica = "Mica";
+    public const string BackdropMicaAlt = "MicaAlt";
+    public const string BackdropAcrylic = "Acrylic";
+    public const string BackdropNone = "None";
+
+    /// <summary>System / Light / Dark。界面以深色为主设计，默认深色。</summary>
+    public string Theme { get; set; } = ThemeDark;
+
+    /// <summary>Mica / MicaAlt / Acrylic / None。默认 None：使用自绘的深色渐变 + 品牌光晕底色。</summary>
+    public string Backdrop { get; set; } = BackdropNone;
+
+    /// <summary>启动后默认打开的页面 Tag：dashboard / fan / rgb / system</summary>
+    public string StartPage { get; set; } = "dashboard";
+
+    /// <summary>过温保护触发阈值（°C）。</summary>
+    public float ThermalThresholdCelsius { get; set; } = 95f;
+
+    public static string FolderPath { get; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vane");
+
+    private static string FilePath => Path.Combine(FolderPath, "settings.json");
+
+    // 更名前（OpenGCC）的配置位置，首次运行新版本时迁移过来，避免用户设置丢失
+    private static string LegacyFilePath =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenGCC", "settings.json");
+
+    private static void MigrateLegacySettings()
+    {
+        try
+        {
+            if (!File.Exists(FilePath) && File.Exists(LegacyFilePath))
+            {
+                Directory.CreateDirectory(FolderPath);
+                File.Copy(LegacyFilePath, FilePath);
+            }
+        }
+        catch
+        {
+            // 迁移失败时按默认设置启动
+        }
+    }
+
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    public static AppSettings Current { get; private set; } = Load();
+
+    public static AppSettings Load()
+    {
+        MigrateLegacySettings();
+        try
+        {
+            if (File.Exists(FilePath))
+            {
+                var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath));
+                if (loaded is not null)
+                {
+                    loaded.ThermalThresholdCelsius = Math.Clamp(loaded.ThermalThresholdCelsius, 70f, 105f);
+                    return loaded;
+                }
+            }
+        }
+        catch
+        {
+            // 配置损坏时回退默认值，绝不阻止程序启动
+        }
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(FolderPath);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+        }
+        catch
+        {
+            // 写入失败（磁盘只读等）时静默忽略，设置仍在本次会话内生效
+        }
+    }
+
+    public static void ResetToDefaults()
+    {
+        Current = new AppSettings();
+        Current.Save();
+    }
+}
