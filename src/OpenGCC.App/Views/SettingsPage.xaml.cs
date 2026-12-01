@@ -31,6 +31,8 @@ public sealed partial class SettingsPage : Page
         BuildThemeSegment();
         LoadFromSettings();
 
+        _ = RefreshAutostartAsync();
+
         var version = Assembly.GetExecutingAssembly().GetName().Version;
         VersionText.Text = $"版本 {version?.ToString(3) ?? "--"}";
         ActualThemeChanged += (_, _) => RefreshThemeSegment();
@@ -62,6 +64,7 @@ public sealed partial class SettingsPage : Page
 
         SelectByTag(BackdropCombo, s.Backdrop, fallbackIndex: 3);
         SelectByTag(StartPageCombo, s.StartPage, fallbackIndex: 0);
+        CloseBehaviorCombo.SelectedIndex = s.CloseToTray ? 0 : 1;
         ThresholdSlider.Value = Math.Clamp(s.ThermalThresholdCelsius, 80f, 100f);
         ThresholdValueText.Text = $"{ThresholdSlider.Value:F0} °C";
         RefreshThemeSegment();
@@ -116,6 +119,55 @@ public sealed partial class SettingsPage : Page
         if (_loading || StartPageCombo.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
         AppSettings.Current.StartPage = tag;
         AppSettings.Current.Save();
+    }
+
+    private void CloseBehaviorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || CloseBehaviorCombo.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        AppSettings.Current.CloseToTray = tag == "tray";
+        AppSettings.Current.Save();
+    }
+
+    // 自启动状态以计划任务是否存在为准（不存设置文件），查询 schtasks 需要一点时间，异步读取
+    private bool _autostartBusy;
+
+    private async Task RefreshAutostartAsync()
+    {
+        _autostartBusy = true;
+        AutostartToggle.IsEnabled = false;
+        var enabled = await StartupTask.IsEnabledAsync();
+        AutostartToggle.IsOn = enabled;
+        AutostartToggle.IsEnabled = true;
+        _autostartBusy = false;
+    }
+
+    private async void AutostartToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_autostartBusy) return;
+        _autostartBusy = true;
+        AutostartToggle.IsEnabled = false;
+
+        var wanted = AutostartToggle.IsOn;
+        var error = wanted ? await StartupTask.EnableAsync() : await StartupTask.DisableAsync();
+
+        // 错误直接显示在这一行的说明文字里（页面底部的 InfoBar 往往在可视区域之外，看不到）
+        if (error is not null)
+        {
+            AutostartDesc.Text = $"{(wanted ? "开启" : "关闭")}失败：{error}";
+            AutostartDesc.Foreground = new SolidColorBrush(ColorHelper.FromArgb(255, 239, 68, 68));
+            AutostartDesc.Opacity = 1;
+        }
+        else
+        {
+            AutostartDesc.Text = "登录 Windows 后在后台启动，不显示窗口";
+            AutostartDesc.ClearValue(TextBlock.ForegroundProperty);
+            AutostartDesc.ClearValue(UIElement.OpacityProperty);
+        }
+
+        // 无论成功与否，都以计划任务的实际状态为准
+        AutostartToggle.IsOn = await StartupTask.IsEnabledAsync();
+        AutostartToggle.IsEnabled = true;
+        _autostartBusy = false;
     }
 
     private void ThresholdSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)

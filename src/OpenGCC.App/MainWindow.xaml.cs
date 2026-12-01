@@ -14,6 +14,8 @@ namespace OpenGCC.App;
 public sealed partial class MainWindow : Window
 {
     private readonly IDisposable _sysInfoSub;
+    private readonly TrayIcon? _tray;
+    private bool _exitRequested;
 
     public MainWindow()
     {
@@ -61,7 +63,51 @@ public sealed partial class MainWindow : Window
         {
             ContentFrame.Navigate(startPage);
         }
+
+        // 托盘图标常驻：窗口关闭后（或开机后台启动时）从这里打开 / 退出
+        if (File.Exists(iconPath))
+        {
+            _tray = new TrayIcon(WinRT.Interop.WindowNative.GetWindowHandle(this), iconPath, "Vane 风翎");
+            _tray.OpenRequested += ShowFromTray;
+            _tray.ExitRequested += ExitApp;
+        }
+
+        AppWindow.Closing += AppWindow_Closing;
         Closed += MainWindow_Closed;
+    }
+
+    /// <summary>点关闭按钮时：按设置缩到托盘继续运行，或者真正退出。</summary>
+    private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_exitRequested || !AppSettings.Current.CloseToTray || _tray is null) return;
+
+        args.Cancel = true;
+        AppWindow.Hide();
+
+        if (!AppSettings.Current.TrayHintShown)
+        {
+            AppSettings.Current.TrayHintShown = true;
+            AppSettings.Current.Save();
+            _tray.ShowBalloon("Vane 仍在后台运行", "风扇设置和过温保护继续生效。右键托盘图标可以退出。");
+        }
+    }
+
+    /// <summary>从托盘或第二次启动时显示窗口。</summary>
+    public void ShowFromTray()
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+        {
+            presenter.Restore();
+        }
+        AppWindow.Show();
+        Activate();
+    }
+
+    /// <summary>真正退出：停止所有模块（风扇交还 BIOS）并关闭进程。</summary>
+    public void ExitApp()
+    {
+        _exitRequested = true;
+        Close();
     }
 
     /// <summary>应用主题与窗口材质（设置页修改后也调用此方法即时生效）。</summary>
@@ -130,6 +176,7 @@ public sealed partial class MainWindow : Window
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
+        _tray?.Dispose();
         _sysInfoSub.Dispose();
 
         // 必须同步等待节点停止：async void 会让进程在风扇交还 BIOS 之前就退出。

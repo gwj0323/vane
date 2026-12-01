@@ -89,7 +89,7 @@
             </Border>
 
             <!-- ───── 启动 ───── -->
-            <TextBlock Text="启动" Style="{StaticResource SectionHeaderStyle}" />
+            <TextBlock Text="启动与后台" Style="{StaticResource SectionHeaderStyle}" />
 
             <Border Style="{StaticResource SettingRowStyle}">
                 <Grid ColumnSpacing="16">
@@ -109,6 +109,44 @@
                         <ComboBoxItem Content="风扇" Tag="fan" />
                         <ComboBoxItem Content="灯光" Tag="rgb" />
                         <ComboBoxItem Content="电源与服务" Tag="system" />
+                    </ComboBox>
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource SettingRowStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE7E8;" FontSize="20" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="开机自启动" Style="{StaticResource SettingTitleStyle}" />
+                        <TextBlock x:Name="AutostartDesc" Text="登录 Windows 后在后台启动，不显示窗口" Style="{StaticResource SettingDescStyle}" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="AutostartToggle" Grid.Column="2" OnContent="" OffContent="" MinWidth="0"
+                                  AutomationProperties.Name="开机自启动"
+                                  VerticalAlignment="Center" IsEnabled="False" Toggled="AutostartToggle_Toggled" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource SettingRowStyle}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE8BB;" FontSize="20" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="关闭窗口时" Style="{StaticResource SettingTitleStyle}" />
+                        <TextBlock Text="在后台运行时，风扇设置和过温保护继续生效" Style="{StaticResource SettingDescStyle}" />
+                    </StackPanel>
+                    <ComboBox x:Name="CloseBehaviorCombo" Grid.Column="2" Width="180" VerticalAlignment="Center"
+                              SelectionChanged="CloseBehaviorCombo_SelectionChanged">
+                        <ComboBoxItem Content="在后台运行" Tag="tray" />
+                        <ComboBoxItem Content="退出程序" Tag="exit" />
                     </ComboBox>
                 </Grid>
             </Border>

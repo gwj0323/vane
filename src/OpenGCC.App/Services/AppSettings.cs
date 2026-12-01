@@ -29,6 +29,12 @@ public sealed class AppSettings
     /// <summary>过温保护触发阈值（°C）。</summary>
     public float ThermalThresholdCelsius { get; set; } = 95f;
 
+    /// <summary>关闭窗口时缩到托盘继续运行（风扇曲线、过温保护保持生效）；false 则直接退出。</summary>
+    public bool CloseToTray { get; set; } = true;
+
+    /// <summary>是否已经提示过"仍在后台运行"，只提示一次。</summary>
+    public bool TrayHintShown { get; set; }
+
     public static string FolderPath { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vane");
 
