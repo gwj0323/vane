@@ -35,6 +35,12 @@ public sealed class AppSettings
     /// <summary>是否已经提示过"仍在后台运行"，只提示一次。</summary>
     public bool TrayHintShown { get; set; }
 
+    /// <summary>用户给风扇接口起的名字（键为 FanChannel.Key）。</summary>
+    public Dictionary<string, string> FanNames { get; set; } = new();
+
+    public string FanName(OpenGCC.Modules.Hardware.FanChannel channel) =>
+        FanNames.TryGetValue(channel.Key, out var name) && !string.IsNullOrWhiteSpace(name) ? name : channel.DefaultName;
+
     public static string FolderPath { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vane");
 

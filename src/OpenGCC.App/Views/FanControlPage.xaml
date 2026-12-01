@@ -26,7 +26,7 @@
     </Page.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-        <StackPanel Spacing="14" Padding="0,0,0,20">
+        <StackPanel Spacing="14" Padding="0,0,20,20">
 
             <!-- 标题 + 模式选择 -->
             <Grid x:Name="HeaderGrid" ColumnSpacing="16" RowSpacing="10" Margin="0,6,0,0">

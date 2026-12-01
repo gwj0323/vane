@@ -54,7 +54,7 @@
     </Page.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-        <StackPanel Spacing="14" Padding="0,0,0,20">
+        <StackPanel Spacing="14" Padding="0,0,20,20">
 
             <!-- 标题行：页面名 + 主板一行信息；右侧情景模式 -->
             <Grid x:Name="HeaderGrid" ColumnSpacing="16" RowSpacing="10" Margin="0,6,0,0">
@@ -179,8 +179,10 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
@@ -193,11 +195,20 @@
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="FanPowerCard" Grid.Column="1" Style="{StaticResource GccCardStyle}">
+                <Border x:Name="FanListCard" Grid.Column="1" Style="{StaticResource GccCardStyle}">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="风扇与功耗" Style="{StaticResource SectionLabelStyle}" />
-                        <ItemsControl x:Name="FanPowerList" ItemTemplate="{StaticResource SensorRowTemplate}" />
-                        <TextBlock x:Name="FanPowerEmptyText" Text="没有读数。" Style="{StaticResource MutedTextStyle}" />
+                        <TextBlock Text="风扇" Style="{StaticResource SectionLabelStyle}" />
+                        <ItemsControl x:Name="FanList" ItemTemplate="{StaticResource SensorRowTemplate}" />
+                        <TextBlock x:Name="FanEmptyText" Text="没有转速读数。主板风扇需要以管理员身份运行。" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="FanIdleText" Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="PowerListCard" Grid.Column="2" Style="{StaticResource GccCardStyle}">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="功耗" Style="{StaticResource SectionLabelStyle}" />
+                        <ItemsControl x:Name="PowerList" ItemTemplate="{StaticResource SensorRowTemplate}" />
+                        <TextBlock x:Name="PowerEmptyText" Text="没有功耗读数。" Style="{StaticResource MutedTextStyle}" />
                     </StackPanel>
                 </Border>
             </Grid>

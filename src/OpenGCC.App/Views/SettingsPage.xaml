@@ -38,7 +38,7 @@
     </Page.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled">
-        <StackPanel Spacing="4" Padding="0,0,0,24">
+        <StackPanel Spacing="4" Padding="0,0,20,24">
 
             <TextBlock Text="设置" Style="{StaticResource PageTitleStyle}" Margin="0,6,0,4" />
 

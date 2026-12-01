@@ -62,7 +62,8 @@ public sealed partial class DashboardPage : Page
 
     private readonly List<IDisposable> _subs = [];
     private readonly ObservableCollection<ObservableSensorItem> _tempItems = [];
-    private readonly ObservableCollection<ObservableSensorItem> _fanPowerItems = [];
+    private readonly ObservableCollection<ObservableSensorItem> _fanItems = [];
+    private readonly ObservableCollection<ObservableSensorItem> _powerItems = [];
 
     private IReadOnlyList<SensorReading> _lastFanControls = [];
     private bool _emergencyActive;
@@ -72,7 +73,8 @@ public sealed partial class DashboardPage : Page
     {
         InitializeComponent();
         TempList.ItemsSource = _tempItems;
-        FanPowerList.ItemsSource = _fanPowerItems;
+        FanList.ItemsSource = _fanItems;
+        PowerList.ItemsSource = _powerItems;
 
         QuickModes.SetItems(Scenarios.Select(s => s.Label).ToArray());
         QuickModes.SelectionChanged += (_, i) => ApplyScenario(i);
@@ -183,17 +185,22 @@ public sealed partial class DashboardPage : Page
             GpuSub.Text = "无显卡温度";
         }
 
-        if (snap.Fans.Count > 0)
+        // 风扇：按接口配对转速与 PWM；0 RPM 的接口单独汇总，不混在列表里
+        var channels = FanChannels.Build(snap.Fans, snap.FanControls).Where(c => c.HasRpmSensor).ToList();
+        var spinning = channels.Where(c => c.IsSpinning).ToList();
+        if (spinning.Count > 0)
         {
-            var maxFan = snap.Fans.Max(f => f.Value);
-            SetMetric(FanValue, $"{maxFan:F0}", null);
-            FanSpark.Push(maxFan);
-            FanSub.Text = snap.Fans.Count > 1 ? $"{snap.Fans.Count} 个风扇中最高" : snap.Fans[0].Name;
+            var top = spinning.MaxBy(c => c.Rpm!.Value)!;
+            SetMetric(FanValue, $"{top.Rpm!.Value:F0}", null);
+            FanSpark.Push(top.Rpm.Value);
+            FanSub.Text = spinning.Count > 1
+                ? $"{AppSettings.Current.FanName(top)}（{spinning.Count} 个风扇中最快）"
+                : AppSettings.Current.FanName(top);
         }
         else
         {
             SetMetric(FanValue, "--", null);
-            FanSub.Text = "无转速读数";
+            FanSub.Text = channels.Count > 0 ? "风扇都没有转动" : "无转速读数";
         }
 
         // 功耗：CPU 封装 + 主显卡各取一路，避免子项重复累加
@@ -236,13 +243,24 @@ public sealed partial class DashboardPage : Page
             .OrderBy(x => x.index)
             .Select(x => x.p);
 
-        var fanPowerRows = snap.Fans
-            .Select(s => new SensorRow(s.Id, s.Name, s.HardwareName, $"{s.Value:F0} RPM"))
-            .Concat(topPowers.Select(s => new SensorRow(s.Id, s.Name, s.HardwareName, $"{s.Value:F1} W")))
-            .Take(10)
+        // 转动中的风扇：名称（可在风扇页改名）+ 转速 + 当前占空比
+        var fanRows = spinning
+            .Select(c => new SensorRow(
+                c.Key,
+                AppSettings.Current.FanName(c),
+                c.HardwareName,
+                c.ControlPercent is { } pct ? $"{c.Rpm!.Value:F0} RPM  {pct:F0}%" : $"{c.Rpm!.Value:F0} RPM"))
             .ToList();
-        SyncCollection(_fanPowerItems, fanPowerRows);
-        FanPowerEmptyText.Visibility = fanPowerRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SyncCollection(_fanItems, fanRows);
+        FanEmptyText.Visibility = channels.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        var idle = channels.Where(c => !c.IsSpinning).Select(c => AppSettings.Current.FanName(c)).ToList();
+        FanIdleText.Visibility = idle.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FanIdleText.Text = idle.Count > 0 ? $"0 RPM（没接风扇或已停转）：{string.Join("、", idle)}" : "";
+
+        var powerRows = topPowers.Select(s => new SensorRow(s.Id, s.Name, s.HardwareName, $"{s.Value:F1} W")).ToList();
+        SyncCollection(_powerItems, powerRows);
+        PowerEmptyText.Visibility = powerRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static void SetMetric(TextBlock value, string text, Color? color)
@@ -392,10 +410,14 @@ public sealed partial class DashboardPage : Page
             Grid.SetRow(kpis[i], narrow ? i / 2 : 0);
         }
 
-        Grid.SetColumnSpan(TempCard, narrow ? 2 : 1);
-        Grid.SetColumn(FanPowerCard, narrow ? 0 : 1);
-        Grid.SetColumnSpan(FanPowerCard, narrow ? 2 : 1);
-        Grid.SetRow(FanPowerCard, narrow ? 1 : 0);
+        // 明细三张卡：宽屏一行三列，窄屏上下堆叠
+        Border[] details = [TempCard, FanListCard, PowerListCard];
+        for (int i = 0; i < details.Length; i++)
+        {
+            Grid.SetColumn(details[i], narrow ? 0 : i);
+            Grid.SetColumnSpan(details[i], narrow ? 3 : 1);
+            Grid.SetRow(details[i], narrow ? i : 0);
+        }
 
         // 窄屏时情景模式放到标题下方
         Grid.SetRow(QuickModes, narrow ? 1 : 0);

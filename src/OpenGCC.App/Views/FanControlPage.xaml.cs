@@ -49,7 +49,7 @@ public sealed partial class FanControlPage : Page
 
     private readonly List<IDisposable> _subs = [];
     private readonly ObservableCollection<UIElement> _channelCards = [];
-    private readonly Dictionary<string, (Border Card, TextBlock Value, LevelBar Bar, Slider Slider)> _channels = new();
+    private readonly Dictionary<string, ChannelCard> _channels = new();
     private readonly List<FanCurvePoint> _curvePoints = [.. StandardCurve];
 
     private IReadOnlyList<SensorReading> _lastFanControls = [];
@@ -137,10 +137,11 @@ public sealed partial class FanControlPage : Page
             ? $"{FanCurveControllerNode.EvaluateCurve(_curvePoints, ct):F0}%"
             : "--";
 
-        FanRpmValue.Text = snap.Fans.Count > 0 ? $"{snap.Fans.Max(f => f.Value):F0} RPM" : "--";
-        FanRpmLabel.Text = snap.Fans.Count > 1 ? $"风扇（{snap.Fans.Count} 个中最高）" : "风扇";
+        var fastest = FanChannels.Build(snap.Fans, snap.FanControls).Where(c => c.IsSpinning).MaxBy(c => c.Rpm!.Value);
+        FanRpmValue.Text = fastest is not null ? $"{fastest.Rpm!.Value:F0} RPM" : "--";
+        FanRpmLabel.Text = fastest is not null ? $"最快：{AppSettings.Current.FanName(fastest)}" : "风扇";
 
-        UpdateChannelCards(snap.FanControls);
+        UpdateChannelCards(FanChannels.Build(snap.Fans, snap.FanControls));
         // 拖动中由 PointerMoved 负责重绘，避免遥测刷新打断交互
         if (_draggingIndex < 0) RedrawCurve();
     }
@@ -434,65 +435,124 @@ public sealed partial class FanControlPage : Page
         RedrawCurve();
     }
 
-    // ───────────────────────── 独立通道 ─────────────────────────
+    // ───────────────────────── 风扇通道 ─────────────────────────
 
-    private void UpdateChannelCards(IReadOnlyList<SensorReading> controls)
+    private sealed class ChannelCard
     {
-        EmptyHint.Visibility = controls.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ChannelCountText.Text = controls.Count > 0 ? $"{controls.Count} 个" : "";
+        public required Border Card { get; init; }
+        public required TextBlock Name { get; init; }
+        public required TextBlock Hardware { get; init; }
+        public required TextBlock Rpm { get; init; }
+        public required TextBlock Duty { get; init; }
+        public required LevelBar Bar { get; init; }
+        public required Slider Slider { get; init; }
+        public required Button Identify { get; init; }
+        public FanChannel Channel { get; set; } = null!;
+    }
 
-        // 移除已消失的通道（硬件重载后控制 ID 可能变化）
-        foreach (var staleId in _channels.Keys.Where(id => controls.All(c => c.Id != id)).ToList())
+    // 本次运行中转过的接口：停转（零转速模式）的风扇不会被误判成"没接"
+    private readonly HashSet<string> _seenSpinning = new();
+    private readonly HashSet<string> _identifying = new();
+
+    private void UpdateChannelCards(IReadOnlyList<FanChannel> all)
+    {
+        var controllable = all.Where(c => c.IsControllable).ToList();
+        foreach (var c in controllable.Where(c => c.IsSpinning)) _seenSpinning.Add(c.Key);
+
+        EmptyHint.Visibility = controllable.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var withFan = controllable.Count(c => _seenSpinning.Contains(c.Key));
+        ChannelCountText.Text = controllable.Count > 0 ? $"{controllable.Count} 个接口，{withFan} 个接了风扇" : "";
+
+        // 移除已消失的接口（硬件重载后可能变化）
+        foreach (var stale in _channels.Keys.Where(k => controllable.All(c => c.Key != k)).ToList())
         {
-            _channelCards.Remove(_channels[staleId].Card);
-            _channels.Remove(staleId);
+            _channelCards.Remove(_channels[stale].Card);
+            _channels.Remove(stale);
         }
 
-        foreach (var ctrl in controls)
-        {
-            var isAuto = ctrl.Value < 0f;
-            var valueText = isAuto ? "自动" : $"{ctrl.Value:F0}%";
-            var barValue = isAuto ? 0.0 : Math.Clamp(ctrl.Value, 0, 100);
+        // 接了风扇的排在前面，没转过的排在后面并变淡
+        var ordered = controllable
+            .OrderBy(c => _seenSpinning.Contains(c.Key) ? 0 : 1)
+            .ThenBy(c => c.HardwareName, StringComparer.Ordinal)
+            .ThenBy(c => c.Index)
+            .ToList();
 
-            if (_channels.TryGetValue(ctrl.Id, out var existing))
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            var channel = ordered[i];
+            if (!_channels.TryGetValue(channel.Key, out var card))
             {
-                existing.Value.Text = valueText;
-                existing.Bar.Value = barValue;
-                continue;
+                card = BuildChannelCard(channel);
+                _channels[channel.Key] = card;
+                _channelCards.Insert(Math.Min(i, _channelCards.Count), card.Card);
             }
 
-            _channels[ctrl.Id] = BuildChannelCard(ctrl, valueText, barValue, isAuto);
-            _channelCards.Add(_channels[ctrl.Id].Card);
+            card.Channel = channel;
+            RefreshChannelCard(card);
+
+            var current = _channelCards.IndexOf(card.Card);
+            if (current != i && current >= 0) _channelCards.Move(current, i);
         }
     }
 
-    private (Border Card, TextBlock Value, LevelBar Bar, Slider Slider) BuildChannelCard(SensorReading ctrl, string valueText, double barValue, bool isAuto)
+    private void RefreshChannelCard(ChannelCard card)
     {
+        var c = card.Channel;
+        card.Name.Text = AppSettings.Current.FanName(c);
+        card.Hardware.Text = c.DefaultName == card.Name.Text ? c.HardwareName : $"{c.DefaultName} · {c.HardwareName}";
+        card.Rpm.Text = c.Rpm is { } rpm ? $"{rpm.Value:F0} RPM" : "无转速读数";
+        card.Duty.Text = c.ControlPercent is { } pct ? $"{pct:F0}%" : "BIOS";
+        card.Bar.Value = c.ControlPercent ?? 0;
+
+        var hasFan = _seenSpinning.Contains(c.Key);
+        card.Card.Opacity = hasFan ? 1.0 : 0.6;
+        if (!hasFan && c.HasRpmSensor) card.Rpm.Text = "0 RPM · 未检测到风扇";
+    }
+
+    private ChannelCard BuildChannelCard(FanChannel channel)
+    {
+        var name = new TextBlock { FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        var hardware = new TextBlock { FontSize = 11, Opacity = 0.5, TextTrimming = TextTrimming.CharacterEllipsis };
+
+        // 改名：点名称旁的铅笔，在弹出框里输入
+        var rename = new Button
+        {
+            Padding = new Thickness(6, 2, 6, 2),
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            Content = new FontIcon { Glyph = "", FontSize = 12 },
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTipService.SetToolTip(rename, "改名");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(rename, "改名");
+
+        var nameRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        nameRow.Children.Add(name);
+        nameRow.Children.Add(rename);
+
+        var names = new StackPanel { Spacing = 1 };
+        names.Children.Add(nameRow);
+        names.Children.Add(hardware);
+
+        var rpm = new TextBlock { FontSize = 16, FontFamily = new FontFamily("Consolas"), HorizontalAlignment = HorizontalAlignment.Right };
+        var duty = new TextBlock { FontSize = 12, Opacity = 0.6, FontFamily = new FontFamily("Consolas"), HorizontalAlignment = HorizontalAlignment.Right };
+        var readings = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        readings.Children.Add(rpm);
+        readings.Children.Add(duty);
+
         var header = new Grid { ColumnSpacing = 12 };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var names = new StackPanel { Spacing = 1 };
-        names.Children.Add(new TextBlock { Text = ctrl.Name, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-        names.Children.Add(new TextBlock { Text = ctrl.HardwareName, FontSize = 11, Opacity = 0.5, TextTrimming = TextTrimming.CharacterEllipsis });
-
-        var value = new TextBlock
-        {
-            Text = valueText,
-            FontSize = 18,
-            FontFamily = new FontFamily("Consolas"),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        Grid.SetColumn(value, 1);
+        Grid.SetColumn(readings, 1);
         header.Children.Add(names);
-        header.Children.Add(value);
+        header.Children.Add(readings);
 
-        var bar = new LevelBar { Height = 4, Value = barValue, Fill = new SolidColorBrush(Sky) };
+        var bar = new LevelBar { Height = 4, Fill = new SolidColorBrush(Sky) };
 
         var sliderRow = new Grid { ColumnSpacing = 10 };
         sliderRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         sliderRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
-        var slider = new Slider { Minimum = 0, Maximum = 100, StepFrequency = 5, Value = isAuto ? 50 : Math.Clamp(ctrl.Value, 0, 100) };
+        var slider = new Slider { Minimum = 0, Maximum = 100, StepFrequency = 5, Value = channel.ControlPercent ?? 50 };
         var sliderValue = new TextBlock { Text = $"{slider.Value:F0}%", FontFamily = new FontFamily("Consolas"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, Opacity = 0.8 };
         slider.ValueChanged += (_, e) => sliderValue.Text = $"{e.NewValue:F0}%";
         Grid.SetColumn(sliderValue, 1);
@@ -500,6 +560,34 @@ public sealed partial class FanControlPage : Page
         sliderRow.Children.Add(sliderValue);
 
         var apply = new Button { Content = "应用", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        var auto = new Button { Content = "交给 BIOS" };
+        var identify = new Button { Content = "识别" };
+        ToolTipService.SetToolTip(identify, "让这个接口全速转 5 秒，看看是哪个风扇");
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        actions.Children.Add(apply);
+        actions.Children.Add(auto);
+        actions.Children.Add(identify);
+
+        var body = new StackPanel { Spacing = 12 };
+        body.Children.Add(header);
+        body.Children.Add(bar);
+        body.Children.Add(sliderRow);
+        body.Children.Add(actions);
+
+        var card = new ChannelCard
+        {
+            Card = new Border { Style = (Style)Application.Current.Resources["GccCardStyle"], Child = body },
+            Name = name,
+            Hardware = hardware,
+            Rpm = rpm,
+            Duty = duty,
+            Bar = bar,
+            Slider = slider,
+            Identify = identify,
+            Channel = channel
+        };
+
         apply.Click += (_, _) =>
         {
             // 手动定速会退出曲线模式
@@ -508,26 +596,75 @@ public sealed partial class FanControlPage : Page
                 _mode = FanMode.Balanced;
                 App.Bus.Publish(BusArbitrationId.FanCurveUpdateCommand, "ui.fan", new FanCurveConfigPayload(false, _curvePoints.ToList()), BusPriority.High, "手动定速，停用曲线");
             }
-            App.Bus.Publish(BusArbitrationId.FanSetPercentCommand, "ui.fan", new FanSetPercentPayload(ctrl.Id, (float)slider.Value), BusPriority.High, $"手动定速 {ctrl.Name} → {slider.Value:F0}%");
+            var c = card.Channel;
+            App.Bus.Publish(BusArbitrationId.FanSetPercentCommand, "ui.fan", new FanSetPercentPayload(c.Control!.Id, (float)slider.Value), BusPriority.High, $"手动定速 {AppSettings.Current.FanName(c)} → {slider.Value:F0}%");
             RefreshModeUi();
         };
 
-        var auto = new Button { Content = "交给 BIOS" };
         auto.Click += (_, _) =>
-            App.Bus.Publish(BusArbitrationId.FanSetAutoCommand, "ui.fan", new FanSetAutoPayload(ctrl.Id), BusPriority.High, $"恢复 {ctrl.Name} BIOS 自动");
+        {
+            var c = card.Channel;
+            App.Bus.Publish(BusArbitrationId.FanSetAutoCommand, "ui.fan", new FanSetAutoPayload(c.Control!.Id), BusPriority.High, $"恢复 {AppSettings.Current.FanName(c)} BIOS 自动");
+        };
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        actions.Children.Add(apply);
-        actions.Children.Add(auto);
+        identify.Click += async (_, _) => await IdentifyAsync(card);
+        rename.Click += (_, _) => ShowRenameFlyout(card, rename);
+        return card;
+    }
 
-        var body = new StackPanel { Spacing = 12 };
-        body.Children.Add(header);
-        body.Children.Add(bar);
-        body.Children.Add(sliderRow);
-        body.Children.Add(actions);
+    /// <summary>识别：该接口全速 5 秒后恢复原来的设定（BIOS 自动或原占空比）。</summary>
+    private async Task IdentifyAsync(ChannelCard card)
+    {
+        var c = card.Channel;
+        if (c.Control is null || !_identifying.Add(c.Key)) return;
 
-        var card = new Border { Style = (Style)Application.Current.Resources["GccCardStyle"], Child = body };
-        return (card, value, bar, slider);
+        var previous = c.ControlPercent;
+        card.Identify.IsEnabled = false;
+        card.Identify.Content = "全速中…";
+        App.Bus.Publish(BusArbitrationId.FanSetPercentCommand, "ui.fan", new FanSetPercentPayload(c.Control.Id, 100f), BusPriority.High, $"识别 {AppSettings.Current.FanName(c)}：全速");
+
+        await Task.Delay(TimeSpan.FromSeconds(5));
+
+        if (previous is { } pct)
+            App.Bus.Publish(BusArbitrationId.FanSetPercentCommand, "ui.fan", new FanSetPercentPayload(c.Control.Id, pct), BusPriority.High, $"识别结束，恢复 {pct:F0}%");
+        else
+            App.Bus.Publish(BusArbitrationId.FanSetAutoCommand, "ui.fan", new FanSetAutoPayload(c.Control.Id), BusPriority.High, "识别结束，恢复 BIOS 自动");
+
+        card.Identify.Content = "识别";
+        card.Identify.IsEnabled = true;
+        _identifying.Remove(c.Key);
+    }
+
+    private void ShowRenameFlyout(ChannelCard card, FrameworkElement anchor)
+    {
+        var c = card.Channel;
+        var box = new TextBox { Text = AppSettings.Current.FanName(c), PlaceholderText = c.DefaultName, Width = 200, MaxLength = 24 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, "风扇名称");
+        var save = new Button { Content = "保存", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        var reset = new Button { Content = "恢复默认" };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        buttons.Children.Add(save);
+        buttons.Children.Add(reset);
+        var panel = new StackPanel { Spacing = 10 };
+        panel.Children.Add(box);
+        panel.Children.Add(buttons);
+
+        var flyout = new Flyout { Content = panel };
+
+        void Commit(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Trim() == c.DefaultName) AppSettings.Current.FanNames.Remove(c.Key);
+            else AppSettings.Current.FanNames[c.Key] = value.Trim();
+            AppSettings.Current.Save();
+            RefreshChannelCard(card);
+            flyout.Hide();
+        }
+
+        save.Click += (_, _) => Commit(box.Text);
+        reset.Click += (_, _) => Commit(null);
+        box.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Commit(box.Text); };
+        flyout.ShowAt(anchor);
+        box.SelectAll();
     }
 
     private void ShowFeedback(string title, string message, InfoBarSeverity severity)
