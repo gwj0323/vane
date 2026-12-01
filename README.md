@@ -77,3 +77,7 @@ src/OpenGCC.Service             Windows 服务宿主（可选）
 tests/OpenGCC.Tests             测试
 tools/make_icon.ps1             图标生成脚本
 ```
+
+## 许可证
+
+[MIT](LICENSE)。依赖的 LibreHardwareMonitor（MPL-2.0）、HidSharp（Apache-2.0）各自遵循其许可证。
