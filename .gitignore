@@ -14,3 +14,5 @@ TestResults/
 
 # 图标生成脚本的临时输出
 tools/icon_out/
+
+dist/

@@ -41,6 +41,15 @@ Windows 11 / WinUI 3 / .NET 10。与技嘉公司无关。
 - RGB 只验证了数据能发送到 IT5711，灯效是否完全正确取决于协议细节
 - 程序退出时会把风扇交还 BIOS 控制
 
+## 下载
+
+到 [Releases](https://github.com/gwj0323/vane/releases) 下载：
+
+- `Vane-Setup-x.y.z.exe`：安装版，带开始菜单和桌面快捷方式，可在系统设置里卸载（卸载时会一并删除开机启动任务）
+- `Vane-x.y.z-win-x64-portable.zip`：便携版，解压后运行 `Vane.exe`，整个文件夹要放在一起
+
+不需要另外安装 .NET。
+
 ## 运行
 
 需要管理员权限（读取 CPU 温度和控制主板风扇）。首次运行如果提示缺少 PawnIO，可以在程序里一键安装，或：
@@ -67,6 +76,11 @@ dotnet test tests/OpenGCC.Tests/OpenGCC.Tests.csproj --filter "Category!=Hardwar
 
 `Category=Hardware` 的测试会读写真实硬件（包括 RGB 和电源计划），只在自己的机器上运行。
 
+打包（需要 Inno Setup 6：`winget install JRSoftware.InnoSetup`），安装包和便携版输出到 `dist/`：
+
+```n.\tools\build_installer.ps1
+```
+
 ## 目录
 
 ```
@@ -75,9 +89,12 @@ src/OpenGCC.Bus                 消息总线
 src/OpenGCC.Modules.Hardware    监控、风扇、温控曲线、过温保护
 src/OpenGCC.Modules.Rgb         ITE RGB 控制
 src/OpenGCC.Modules.System      电源计划、系统信息、服务管理
+src/OpenGCC.Modules.Updates     检查新版本和驱动更新
 src/OpenGCC.Service             Windows 服务宿主（可选）
 tests/OpenGCC.Tests             测试
 tools/make_icon.ps1             图标生成脚本
+tools/build_installer.ps1       打包脚本
+installer/                      Inno Setup 安装包脚本
 ```
 
 ## 许可证
