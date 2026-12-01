@@ -84,6 +84,11 @@
             </NavigationView.MenuItems>
 
             <NavigationView.FooterMenuItems>
+                <NavigationViewItem Content="更新" Tag="updates">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE895;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="诊断" Tag="bus">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE9D2;" />

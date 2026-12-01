@@ -170,6 +170,7 @@ public sealed partial class MainWindow : Window
         "rgb"      => typeof(RgbControlPage),
         "system"   => typeof(SystemToolsPage),
         "bus"      => typeof(BusMonitorPage),
+        "updates"  => typeof(UpdatesPage),
         "settings" => typeof(SettingsPage),
         _          => typeof(DashboardPage)
     };
