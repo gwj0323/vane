@@ -53,7 +53,8 @@ public partial class App : Application
                 new RgbControllerNode(),
                 new ThermalSafetyNode { EmergencyThresholdCelsius = AppSettings.Current.ThermalThresholdCelsius },
                 new FanCurveControllerNode(),
-                new HardwareMonitorNode()
+                new HardwareMonitorNode(),
+                new OpenGCC.Modules.Updates.UpdateNode()
             ];
 
             foreach (var node in nodes)

@@ -137,6 +137,41 @@
                     </Grid>
                 </Border>
             </Grid>
+
+            <!-- 颜色校准：灯光颜色和屏幕不一致时在这里纠正 -->
+            <Border Style="{StaticResource GccCardStyle}">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="颜色校准" Style="{StaticResource SectionLabelStyle}" />
+                        <TextBlock Style="{StaticResource MutedTextStyle}" TextWrapping="Wrap"
+                                   Text="依次点红、绿、蓝，看灯是不是对应的颜色。如果不对，换一个通道顺序再试。" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="红" MinWidth="56" Click="TestRed_Click" />
+                        <Button Content="绿" MinWidth="56" Click="TestGreen_Click" />
+                        <Button Content="蓝" MinWidth="56" Click="TestBlue_Click" />
+                        <Button Content="白" MinWidth="56" Click="TestWhite_Click" />
+                    </StackPanel>
+
+                    <Grid ColumnSpacing="10" RowSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="通道顺序" FontSize="13" VerticalAlignment="Center" />
+                        <ComboBox x:Name="ChannelOrderCombo" Grid.Column="1" MinWidth="160"
+                                  SelectionChanged="ChannelOrderCombo_SelectionChanged" />
+                        <TextBlock Grid.Row="1" Text="伽马校正" FontSize="13" VerticalAlignment="Center" />
+                        <ToggleSwitch x:Name="GammaToggle" Grid.Row="1" Grid.Column="1" OnContent="开（推荐）" OffContent="关"
+                                      Toggled="GammaToggle_Toggled" />
+                    </Grid>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </Page>

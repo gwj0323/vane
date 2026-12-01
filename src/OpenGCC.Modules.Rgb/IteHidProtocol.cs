@@ -109,9 +109,10 @@ public static class IteHidProtocol
 
         if (!off)
         {
-            p[14] = cmd.Blue;
-            p[15] = cmd.Green;
-            p[16] = cmd.Red;
+            var (r, g, b) = TransformColor(cmd.Red, cmd.Green, cmd.Blue, cmd.ChannelOrder, cmd.GammaCorrect);
+            p[14] = b;
+            p[15] = g;
+            p[16] = r;
         }
 
         // 速度 1–100（越大越快）→ 毫秒时长；旧实现把速度当 1 字节写进去，动画只有几十毫秒，所以除常亮外都看不出效果
@@ -145,6 +146,35 @@ public static class IteHidProtocol
 
         return p;
     }
+
+    /// <summary>
+    /// 屏幕颜色 → 灯珠颜色。
+    /// 伽马：屏幕颜色按 sRGB（约 2.2）编码，LED 亮度与 PWM 值是线性的，
+    /// 直接写入会让中间值偏亮、颜色发白发黄（例如橙色 #FF6400 在灯上接近黄色）。
+    /// 通道顺序：返回值是要写进协议 R/G/B 位置的数值，使接线不同的灯珠显示出想要的颜色。
+    /// </summary>
+    public static (byte R, byte G, byte B) TransformColor(byte red, byte green, byte blue, RgbChannelOrder order, bool gammaCorrect)
+    {
+        if (gammaCorrect)
+        {
+            red = Gamma(red);
+            green = Gamma(green);
+            blue = Gamma(blue);
+        }
+
+        // 灯珠在协议的第 1/2/3 个通道位置上分别接的是哪种颜色
+        return order switch
+        {
+            RgbChannelOrder.Rbg => (red, blue, green),
+            RgbChannelOrder.Grb => (green, red, blue),
+            RgbChannelOrder.Gbr => (green, blue, red),
+            RgbChannelOrder.Brg => (blue, red, green),
+            RgbChannelOrder.Bgr => (blue, green, red),
+            _ => (red, green, blue)
+        };
+    }
+
+    private static byte Gamma(byte v) => (byte)Math.Round(255 * Math.Pow(v / 255.0, 2.2));
 
     /// <summary>提交包：让控制器应用掩码内灯区的新效果。</summary>
     public static byte[] BuildApplyPacket(int productId)

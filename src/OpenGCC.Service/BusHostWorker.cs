@@ -18,7 +18,8 @@ public sealed class BusHostWorker(IMessageBus bus, ILogger<BusHostWorker> logger
             new ThermalSafetyNode(),
             new RgbControllerNode(),
             new PowerModeNode(),
-            new SystemMaintenanceNode()
+            new SystemMaintenanceNode(),
+            new OpenGCC.Modules.Updates.UpdateNode()
         ];
 
         foreach (var node in nodes)

@@ -40,6 +40,14 @@ public static class BusArbitrationId
     public const ushort GccServicesScanCommand   = 0x511;
     public const ushort GccServiceActionCommand  = 0x512;
 
+    // === 0x600 - 0x6FF: 更新检查 ===
+    public const ushort AppUpdateCheckCommand     = 0x600;
+    public const ushort AppUpdateReport           = 0x601;
+    public const ushort DriverUpdateSearchCommand = 0x610;
+    public const ushort DriverUpdatesReport       = 0x611;
+    public const ushort InstalledDriversRequest   = 0x620;
+    public const ushort InstalledDriversReport    = 0x621;
+
     // === 0x700 - 0x7FF: 总线诊断与心跳 ===
     public const ushort NodeHeartbeat            = 0x700;
     public const ushort NodeStatusChanged        = 0x701;
@@ -68,6 +76,12 @@ public static class BusArbitrationId
         GccServicesReport        => nameof(GccServicesReport),
         GccServicesScanCommand   => nameof(GccServicesScanCommand),
         GccServiceActionCommand  => nameof(GccServiceActionCommand),
+        AppUpdateCheckCommand     => nameof(AppUpdateCheckCommand),
+        AppUpdateReport           => nameof(AppUpdateReport),
+        DriverUpdateSearchCommand => nameof(DriverUpdateSearchCommand),
+        DriverUpdatesReport       => nameof(DriverUpdatesReport),
+        InstalledDriversRequest   => nameof(InstalledDriversRequest),
+        InstalledDriversReport    => nameof(InstalledDriversReport),
         NodeHeartbeat            => nameof(NodeHeartbeat),
         NodeStatusChanged        => nameof(NodeStatusChanged),
         _                        => $"Custom_0x{id:X3}"

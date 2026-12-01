@@ -54,7 +54,66 @@ public sealed partial class RgbControlPage : Page
         ModeSelector.SetItems(Modes.Select(m => m.Name).ToArray());
         ModeSelector.SelectionChanged += (_, i) => SelectMode(Modes[i].Mode);
         _animTimer.Tick += (_, _) => RenderPreviewFrame();
+        LoadCalibration();
         RefreshAll();
+    }
+
+    // ───────────────────────── 颜色校准 ─────────────────────────
+
+    private static readonly (RgbChannelOrder Order, string Name)[] ChannelOrders =
+    [
+        (RgbChannelOrder.Rgb, "RGB（标准）"),
+        (RgbChannelOrder.Grb, "GRB"),
+        (RgbChannelOrder.Brg, "BRG"),
+        (RgbChannelOrder.Rbg, "RBG"),
+        (RgbChannelOrder.Gbr, "GBR"),
+        (RgbChannelOrder.Bgr, "BGR")
+    ];
+
+    private bool _loadingCalibration;
+
+    private void LoadCalibration()
+    {
+        _loadingCalibration = true;
+        ChannelOrderCombo.ItemsSource = ChannelOrders.Select(o => o.Name).ToList();
+        ChannelOrderCombo.SelectedIndex = Math.Max(0, Array.FindIndex(ChannelOrders, o => o.Order == AppSettings.Current.RgbOrder));
+        GammaToggle.IsOn = AppSettings.Current.RgbGammaCorrect;
+        _loadingCalibration = false;
+    }
+
+    private void ChannelOrderCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingCalibration || ChannelOrderCombo.SelectedIndex < 0) return;
+        AppSettings.Current.RgbChannelOrder = ChannelOrders[ChannelOrderCombo.SelectedIndex].Order.ToString();
+        AppSettings.Current.Save();
+        ResendIfConnected();
+    }
+
+    private void GammaToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loadingCalibration) return;
+        AppSettings.Current.RgbGammaCorrect = GammaToggle.IsOn;
+        AppSettings.Current.Save();
+        ResendIfConnected();
+    }
+
+    /// <summary>改了校准后立即重发当前效果，方便对照。</summary>
+    private void ResendIfConnected()
+    {
+        if (DeviceCombo.SelectedItem is RgbDeviceInfo) SendRgbCommand(_mode);
+    }
+
+    private void TestRed_Click(object sender, RoutedEventArgs e) => SendTestColor(Color.FromArgb(255, 255, 0, 0));
+    private void TestGreen_Click(object sender, RoutedEventArgs e) => SendTestColor(Color.FromArgb(255, 0, 255, 0));
+    private void TestBlue_Click(object sender, RoutedEventArgs e) => SendTestColor(Color.FromArgb(255, 0, 0, 255));
+    private void TestWhite_Click(object sender, RoutedEventArgs e) => SendTestColor(Color.FromArgb(255, 255, 255, 255));
+
+    private void SendTestColor(Color color)
+    {
+        RgbColorPicker.Color = color;
+        _mode = RgbEffectMode.Static;
+        RefreshAll();
+        SendRgbCommand(_mode);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -231,7 +290,9 @@ public sealed partial class RgbControlPage : Page
             color.G,
             color.B,
             (byte)BrightnessSlider.Value,
-            (byte)SpeedSlider.Value);
+            (byte)SpeedSlider.Value,
+            AppSettings.Current.RgbOrder,
+            AppSettings.Current.RgbGammaCorrect);
 
         App.Bus.Publish(BusArbitrationId.RgbApplyEffectCommand, "ui.rgb", payload, BusPriority.High, $"应用灯效 {mode} {ToHex(color)}");
         ShowStatus("发送中…", isError: false);

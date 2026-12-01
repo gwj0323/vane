@@ -16,5 +16,6 @@
     <ProjectReference Include="..\..\src\OpenGCC.Modules.Hardware\OpenGCC.Modules.Hardware.csproj" />
     <ProjectReference Include="..\..\src\OpenGCC.Modules.Rgb\OpenGCC.Modules.Rgb.csproj" />
     <ProjectReference Include="..\..\src\OpenGCC.Modules.System\OpenGCC.Modules.System.csproj" />
+    <ProjectReference Include="..\..\src\OpenGCC.Modules.Updates\OpenGCC.Modules.Updates.csproj" />
   </ItemGroup>
 </Project>

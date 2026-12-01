@@ -38,6 +38,16 @@ public sealed class AppSettings
     /// <summary>用户给风扇接口起的名字（键为 FanChannel.Key）。</summary>
     public Dictionary<string, string> FanNames { get; set; } = new();
 
+    /// <summary>灯珠通道顺序（RgbChannelOrder 名称）。大多数设备是 Rgb。</summary>
+    public string RgbChannelOrder { get; set; } = nameof(OpenGCC.Bus.Payloads.RgbChannelOrder.Rgb);
+
+    /// <summary>发送前做伽马校正，让灯光颜色接近屏幕上看到的颜色。</summary>
+    public bool RgbGammaCorrect { get; set; } = true;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public OpenGCC.Bus.Payloads.RgbChannelOrder RgbOrder =>
+        Enum.TryParse<OpenGCC.Bus.Payloads.RgbChannelOrder>(RgbChannelOrder, out var o) ? o : OpenGCC.Bus.Payloads.RgbChannelOrder.Rgb;
+
     public string FanName(OpenGCC.Modules.Hardware.FanChannel channel) =>
         FanNames.TryGetValue(channel.Key, out var name) && !string.IsNullOrWhiteSpace(name) ? name : channel.DefaultName;
 

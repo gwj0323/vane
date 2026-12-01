@@ -10,6 +10,7 @@
     <Project Path="src/OpenGCC.Modules.Hardware/OpenGCC.Modules.Hardware.csproj" />
     <Project Path="src/OpenGCC.Modules.Rgb/OpenGCC.Modules.Rgb.csproj" />
     <Project Path="src/OpenGCC.Modules.System/OpenGCC.Modules.System.csproj" />
+    <Project Path="src/OpenGCC.Modules.Updates/OpenGCC.Modules.Updates.csproj" />
     <Project Path="src/OpenGCC.Service/OpenGCC.Service.csproj" />
   </Folder>
   <Folder Name="/tests/">

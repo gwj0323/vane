@@ -5,72 +5,83 @@ using System.Net.Http.Headers;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using OpenGCC.Bus.Payloads;
 
-namespace OpenGCC.App.Services;
-
-public sealed record AppUpdateResult(Version Current, Version? Latest, string? Tag, string? Url, string? Error)
-{
-    public bool HasUpdate => Latest is not null && Latest > Current;
-}
-
-public sealed record DriverUpdate(string Title, string DriverClass, string Date);
-
-public sealed record InstalledDriver(string DeviceClass, string DeviceName, string Version, string Date, string Provider);
+namespace OpenGCC.Modules.Updates;
 
 /// <summary>
-/// 更新检查：
+/// 更新检查的具体实现（不依赖界面）：
 /// - Vane 本身：GitHub Releases 最新版本；
-/// - 驱动：Windows 更新（Windows Update Agent）里尚未安装的驱动，只检查不安装，安装交给系统设置；
+/// - 驱动：Windows 更新（Windows Update Agent）里尚未安装的驱动，只检查不安装；
 /// - 已安装的关键驱动版本：WMI。
-/// BIOS 没有公开接口可查，只在界面上提供官网入口，Vane 不会刷写 BIOS。
+/// BIOS 没有公开接口可查，不在这里；Vane 也不会刷写 BIOS。
 /// </summary>
-public static class UpdateService
+public static class UpdateChecks
 {
     public const string Repository = "gwj0323/vane";
     public static string ReleasesPage => $"https://github.com/{Repository}/releases";
 
-    public static Version CurrentVersion =>
-        Assembly.GetExecutingAssembly().GetName().Version is { } v ? new Version(v.Major, v.Minor, Math.Max(0, v.Build)) : new Version(0, 0, 0);
+    /// <summary>当前程序版本（取入口程序集，界面和后台服务版本一致）。</summary>
+    public static Version CurrentVersion
+    {
+        get
+        {
+            var v = (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).GetName().Version;
+            return v is null ? new Version(0, 0, 0) : new Version(v.Major, v.Minor, Math.Max(0, v.Build));
+        }
+    }
 
-    public static async Task<AppUpdateResult> CheckAppAsync(CancellationToken ct = default)
+    /// <summary>解析 "v1.2.3" / "1.2" 这类标签；无法识别时返回 null。</summary>
+    public static Version? ParseTag(string? tag)
+    {
+        if (string.IsNullOrWhiteSpace(tag)) return null;
+        var text = tag.Trim().TrimStart('v', 'V');
+        var dash = text.IndexOf('-');            // 去掉 "-beta" 之类的后缀
+        if (dash > 0) text = text[..dash];
+        if (!Version.TryParse(text, out var v)) return null;
+        return new Version(v.Major, v.Minor, Math.Max(0, v.Build));
+    }
+
+    public static async Task<AppUpdateInfo> CheckAppAsync(CancellationToken ct = default)
     {
         var current = CurrentVersion;
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            // GitHub API 要求 User-Agent；只发送通用程序名
+            // GitHub API 要求 User-Agent；只发送通用程序名和版本
             http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Vane", current.ToString()));
             http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
 
             using var resp = await http.GetAsync($"https://api.github.com/repos/{Repository}/releases/latest", ct);
             if (resp.StatusCode == HttpStatusCode.NotFound)
             {
-                return new AppUpdateResult(current, null, null, ReleasesPage, "还没有发布过版本");
+                return new AppUpdateInfo(current.ToString(), null, ReleasesPage, false, "还没有发布过版本");
             }
             resp.EnsureSuccessStatusCode();
 
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
-            var tag = doc.RootElement.GetProperty("tag_name").GetString() ?? "";
+            var tag = doc.RootElement.GetProperty("tag_name").GetString();
             var url = doc.RootElement.TryGetProperty("html_url", out var u) ? u.GetString() : ReleasesPage;
-            return Version.TryParse(tag.TrimStart('v', 'V'), out var latest)
-                ? new AppUpdateResult(current, latest, tag, url, null)
-                : new AppUpdateResult(current, null, tag, url, $"无法识别版本号 {tag}");
+            var latest = ParseTag(tag);
+            return latest is null
+                ? new AppUpdateInfo(current.ToString(), null, url, false, $"无法识别版本号 {tag}")
+                : new AppUpdateInfo(current.ToString(), latest.ToString(), url, latest > current, null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return new AppUpdateResult(current, null, null, ReleasesPage, "无法连接 GitHub");
+            return new AppUpdateInfo(current.ToString(), null, ReleasesPage, false, "无法连接 GitHub");
         }
         catch (Exception ex)
         {
-            return new AppUpdateResult(current, null, null, ReleasesPage, ex.Message);
+            return new AppUpdateInfo(current.ToString(), null, ReleasesPage, false, ex.Message);
         }
     }
 
     /// <summary>
     /// 通过 Windows Update Agent 查询尚未安装的驱动更新。
-    /// 用独立的 PowerShell 进程调用 COM 接口：查询可能耗时几十秒，且 COM 异常不会影响主程序。
+    /// 用独立的 PowerShell 进程调用 COM 接口：查询可能耗时几十秒，COM 异常也不会影响主程序。
     /// </summary>
-    public static async Task<(IReadOnlyList<DriverUpdate> Updates, string? Error)> SearchDriverUpdatesAsync(CancellationToken ct = default)
+    public static async Task<DriverUpdatesResult> SearchDriverUpdatesAsync(CancellationToken ct = default)
     {
         const string script = """
             $ErrorActionPreference = 'Stop'
@@ -106,26 +117,32 @@ public static class UpdateService
             if (proc.ExitCode != 0 || string.IsNullOrEmpty(output))
             {
                 var err = (await stderr).Trim();
-                return ([], string.IsNullOrEmpty(err) ? "Windows 更新查询失败" : FirstLine(err));
+                return new DriverUpdatesResult([], string.IsNullOrEmpty(err) ? "Windows 更新查询失败" : err.Split('\n', 2)[0].Trim(), DateTimeOffset.Now);
             }
 
-            var list = JsonSerializer.Deserialize<List<WuaItem>>(output) ?? [];
-            return (list.Select(i => new DriverUpdate(i.Title ?? "", i.Class ?? "", i.Date ?? "")).ToList(), null);
+            return new DriverUpdatesResult(ParseDriverUpdatesJson(output), null, DateTimeOffset.Now);
         }
         catch (OperationCanceledException)
         {
-            return ([], "查询超时");
+            return new DriverUpdatesResult([], "查询超时", DateTimeOffset.Now);
         }
         catch (Exception ex)
         {
-            return ([], ex.Message);
+            return new DriverUpdatesResult([], ex.Message, DateTimeOffset.Now);
         }
     }
 
-    /// <summary>显卡、网卡、声卡等关键设备当前安装的第三方驱动版本。</summary>
-    public static IReadOnlyList<InstalledDriver> GetInstalledDrivers()
+    /// <summary>解析查询脚本输出的 JSON 数组（独立出来便于测试）。</summary>
+    public static IReadOnlyList<DriverUpdateInfo> ParseDriverUpdatesJson(string json)
     {
-        var result = new List<InstalledDriver>();
+        var list = JsonSerializer.Deserialize<List<WuaItem>>(json) ?? [];
+        return list.Select(i => new DriverUpdateInfo(i.Title ?? "", i.Class ?? "", i.Date ?? "")).ToList();
+    }
+
+    /// <summary>显卡、网卡、声卡、蓝牙当前安装的第三方驱动版本。</summary>
+    public static IReadOnlyList<InstalledDriverInfo> GetInstalledDrivers()
+    {
+        var result = new List<InstalledDriverInfo>();
         try
         {
             using var searcher = new ManagementObjectSearcher(
@@ -135,14 +152,10 @@ public static class UpdateService
             {
                 var provider = obj["DriverProviderName"]?.ToString() ?? "";
                 var name = obj["DeviceName"]?.ToString() ?? "";
-                // 微软自带的通用驱动和虚拟设备（VPN、虚拟显示器）不在关注范围
-                if (string.IsNullOrWhiteSpace(name) || provider.Contains("Microsoft", StringComparison.OrdinalIgnoreCase)) continue;
-                if (name.Contains("VPN", StringComparison.OrdinalIgnoreCase) || name.Contains("Virtual", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!IsRelevantDriver(name, provider)) continue;
 
-                var date = obj["DriverDate"]?.ToString() is { Length: >= 8 } raw
-                    ? $"{raw[..4]}-{raw[4..6]}-{raw[6..8]}"
-                    : "";
-                result.Add(new InstalledDriver(
+                var date = obj["DriverDate"]?.ToString() is { Length: >= 8 } raw ? $"{raw[..4]}-{raw[4..6]}-{raw[6..8]}" : "";
+                result.Add(new InstalledDriverInfo(
                     ClassLabel(obj["DeviceClass"]?.ToString()),
                     name,
                     obj["DriverVersion"]?.ToString() ?? "",
@@ -162,16 +175,16 @@ public static class UpdateService
             .ToList();
     }
 
+    /// <summary>微软自带的通用驱动、VPN 与虚拟设备不在关注范围。</summary>
+    public static bool IsRelevantDriver(string deviceName, string provider) =>
+        !string.IsNullOrWhiteSpace(deviceName)
+        && !provider.Contains("Microsoft", StringComparison.OrdinalIgnoreCase)
+        && !deviceName.Contains("VPN", StringComparison.OrdinalIgnoreCase)
+        && !deviceName.Contains("Virtual", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>技嘉官网按型号搜索的入口（官网没有公开的 BIOS 查询接口）。</summary>
     public static string GigabyteSearchUrl(string boardModel) =>
         $"https://www.gigabyte.com/Search?kw={Uri.EscapeDataString(boardModel)}";
-
-    public static void OpenUrl(string url)
-    {
-        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
-    }
-
-    public static void OpenWindowsUpdate() => OpenUrl("ms-settings:windowsupdate-optionalupdates");
 
     private static string ClassLabel(string? deviceClass) => deviceClass?.ToUpperInvariant() switch
     {
@@ -181,8 +194,6 @@ public static class UpdateService
         "BLUETOOTH" => "蓝牙",
         _ => deviceClass ?? ""
     };
-
-    private static string FirstLine(string s) => s.Split('\n', 2)[0].Trim();
 
     private sealed class WuaItem
     {

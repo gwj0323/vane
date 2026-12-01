@@ -52,7 +52,18 @@ public sealed record RgbApplyEffectPayload(
     byte Green,
     byte Blue,
     byte Brightness = 100,
-    byte Speed = 50);
+    byte Speed = 50,
+    RgbChannelOrder ChannelOrder = RgbChannelOrder.Rgb,
+    bool GammaCorrect = false);
+
+/// <summary>
+/// 灯珠实际的通道接线顺序。部分 ARGB 灯带/风扇不是标准 RGB 顺序（常见 GRB），
+/// 不纠正时会出现“选红亮绿”之类的错色。
+/// </summary>
+public enum RgbChannelOrder : byte
+{
+    Rgb, Rbg, Grb, Gbr, Brg, Bgr
+}
 
 public sealed record PowerPlanInfo(Guid SchemeGuid, string Name, bool IsActive);
 public sealed record PowerPlanSetPayload(Guid SchemeGuid);
@@ -78,3 +89,15 @@ public enum GccServiceAction
 }
 
 public sealed record GccServiceActionPayload(string ServiceName, GccServiceAction Action);
+
+// ───── 更新检查 ─────
+
+/// <summary>Vane 版本检查结果。Latest 为 null 时看 Error。</summary>
+public sealed record AppUpdateInfo(string Current, string? Latest, string? ReleaseUrl, bool HasUpdate, string? Error);
+
+public sealed record DriverUpdateInfo(string Title, string DriverClass, string Date);
+
+/// <summary>Windows 更新里尚未安装的驱动；Error 非空表示查询失败。</summary>
+public sealed record DriverUpdatesResult(IReadOnlyList<DriverUpdateInfo> Updates, string? Error, DateTimeOffset CheckedAt);
+
+public sealed record InstalledDriverInfo(string DeviceClass, string DeviceName, string Version, string Date, string Provider);
